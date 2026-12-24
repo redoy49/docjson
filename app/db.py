@@ -30,7 +30,7 @@ class DatasetPaths:
     bank_db: Path
     master_json: Path
     next_batch_file: Path
-    layout: str = "two_column"
+    layout: str = "auto"
 
 
 def get_dataset_paths(dataset: str = "default") -> DatasetPaths:
@@ -46,7 +46,7 @@ def get_dataset_paths(dataset: str = "default") -> DatasetPaths:
             bank_db=BANK_DB,
             master_json=MASTER_JSON,
             next_batch_file=NEXT_BATCH_FILE,
-            layout="two_column",
+            layout="auto",
         )
     if dataset == "bcs_10_50":
         base = DATA_DIR / "bcs_10_50"

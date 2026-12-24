@@ -39,8 +39,6 @@ def scan_pdfs(include_scanned: bool = False, dataset: str = "default") -> dict:
     ensure_dirs(paths)
     paths.pdf_dir.mkdir(parents=True, exist_ok=True)
     pdfs = sorted(paths.pdf_dir.glob("*.pdf"))
-    if not include_scanned and dataset == "default":
-        pdfs = [p for p in pdfs if "10 to 46" not in p.name]
     images = sorted(p for p in paths.pdf_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
 
     conn = get_conn(paths.queue_db)

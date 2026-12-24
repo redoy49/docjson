@@ -1,51 +1,61 @@
-# docjson — PDF & Image to Question Bank JSON/SQLite Converter
+# docjson
 
-Convert scanned or legacy-encoded exam PDFs and images (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`) into structured Unicode JSON and SQLite databases using Google AI Studio's Gemini Vision API.
+A small CLI tool that turns exam PDFs and images (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`) into clean Unicode JSON and a SQLite database (`bank.db`) using Gemini Vision.
 
-## Features
+I built this because standard Python PDF readers choke on Bangladeshi exam PDFs. Half of them are scanned images with no text layer, and the rest use legacy Bangla fonts with broken `/ToUnicode` tables that turn `বিসিএস` into gibberish when you copy text. Rendering each page to an image and letting Gemini Vision read it directly avoids the whole mess.
 
-- **PDF & Image Support:** Renders PDF pages (`180 DPI`) or loads standalone images directly.
-- **Auto Column Detection:** Automatically detects `single_column` vs `two_column` layouts per page (crops left/right columns for 2-column pages).
-- **Parallel Multi-Key Extraction:** Rotates across multiple `GEMINI_API_KEYS` in parallel, handles transient retries, and runs a 1-page recovery pass for failed pages.
-- **Cross-Page Stitching & Cleanup:** Merges split options/explanations across page breaks, fixes stray Devanagari characters to Bengali Unicode, and syncs to master JSON + SQLite (`bank.db`).
+## How it works
+
+1. `app/queue_manager.py` scans `question-sources/` for PDFs and images, logs every page into `queue.db`, and renders PDF pages at 180 DPI. It checks whether a page is single-column or two-column and crops left/right halves when needed.
+2. `app/free_llm_extract.py` sends pages to the Gemini API (rotating across multiple keys in parallel if you give it more than one) and saves per-page JSON files under `extracted_pages/`.
+3. `app/ingest.py` stitches answers or options that spilled across a page break, converts any stray Devanagari characters back to Bengali Unicode, normalizes `ক/খ/গ/ঘ` answers to `A/B/C/D`, and writes the final JSON and `bank.db`.
+4. `app/auto_run.py` wraps all of this in a loop: it runs batches until everything is done, drops keys that hit their quota, and retries failed pages one by one at the end.
+
+Progress lives in `queue.db`, so if your quota runs out or you stop the script halfway through, running it again picks up from the remaining `pending` pages.
 
 ## Setup
 
-1. Install dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
+Install the dependencies:
 
-2. Create `.env` from `.env.example` and add one or more Google AI Studio API keys:
-   ```env
-   GEMINI_API_KEYS=your_key_1,your_key_2
-   ```
+```powershell
+pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` and add one or more Google AI Studio API keys (comma-separated for parallel workers):
+
+```env
+GEMINI_API_KEYS=your_key_1,your_key_2
+```
 
 ## Usage
 
-1. Put your PDFs or images inside a category folder under `question-sources/`, e.g.:
-   ```text
-   question-sources/
-   └── bank_job/
-       ├── exam1.pdf
-       └── question_page.jpg
-   ```
+Drop your PDFs or images into a folder under `question-sources/`. For example, for `question-sources/bank_job/`:
 
-2. Run extraction for that folder:
-   ```powershell
-   python app/auto_run.py --dataset bank_job
-   ```
-   - Output JSON: `data/bank_job/bank_job_question_bank.json`
-   - Output SQLite DB: `data/bank_job/bank.db`
+```powershell
+python app/auto_run.py --dataset bank_job
+```
 
-   *(If you put files directly in `question-sources/`, run `python app/auto_run.py --layout auto` to output to `data/question_bank.json` and `data/bank.db`.)*
+That writes:
+- `data/bank_job/bank_job_question_bank.json`
+- `data/bank_job/bank.db`
 
-## Useful Commands
+If you put files directly in `question-sources/` without a subfolder, just run `python app/auto_run.py` and the output goes to `data/question_bank.json` and `data/bank.db`.
 
-| Command | Description |
-| --- | --- |
-| `python app/auto_run.py --dataset <folder>` | Scan `question-sources/<folder>/`, extract all pages/images, and build JSON + SQLite |
-| `python app/auto_run.py --dataset <folder> --retry-failed` | Reset failed pages to pending and retry |
-| `python app/status.py --dataset <folder>` | Check `done`, `pending`, and `failed` counts |
-| `python app/free_llm_extract.py --check-keys` | Test which `.env` API keys are active |
-| `python app/ingest.py --dataset <folder>` | Rebuild `<folder>_question_bank.json` and `bank.db` from `extracted_pages/` |
+### Useful commands
+
+- Check progress (`done`, `pending`, `failed`):
+  ```powershell
+  python app/status.py --dataset bank_job
+  ```
+- Test which `.env` keys still have quota:
+  ```powershell
+  python app/free_llm_extract.py --check-keys
+  ```
+- Retry failed pages later:
+  ```powershell
+  python app/auto_run.py --dataset bank_job --retry-failed
+  ```
+- Rebuild the final JSON and `bank.db` from `extracted_pages/` without calling the API:
+  ```powershell
+  python app/ingest.py --dataset bank_job
+  ```
