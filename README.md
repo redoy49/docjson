@@ -122,11 +122,25 @@ Where those open-source repos clearly beat `docjson`:
 - **Broader file formats:** DOCX, PPTX, XLSX, EPUB, HTML, audio/video, PDF/UA tagging, and cell-level table coordinates.
 - **Cheaper at massive scale if you already own a GPU:** With an RTX/H100 box, `PaddleOCR-VL-1.8` or `Marker balanced` can chew through huge archives locally for free.
 
-## Planned upgrade ideas
+## Future improvements
 
-Keeping `docjson`'s Gemini Vision pipeline as the main engine makes the most sense for now, but a few targeted upgrades would make it even stronger:
+Nothing below is built yet, and Gemini Vision stays the main engine for now. These are the ideas worth borrowing from the repos above when I come back to polish `docjson`.
 
-1. **Image deskew & cleanup before OCR:** Borrow the `OCRmyPDF` preprocessing idea (OpenCV auto-rotate, deskew, contrast cleanup) for crooked or faded phone-camera photos before sending them to Gemini.
-2. **Optional offline fallback tier:** Add a pluggable local backend using `Indra` (~114 MB CPU ONNX, 77.5% Bengali) for low-cost CPU runs or `PaddleOCR-VL-1.8` when a GPU is available, for times when API quotas are tapped out.
-3. **Configurable prompt & schema file:** Move the exam-specific prompt and subject list (`Bangla`, `English`, `Math`, `GK`) out of `app/free_llm_extract.py` and `app/db.py` into an optional config file so `docjson` works cleanly on non-BCS documents too.
-4. **Keep expanding offline tests:** Build on `tests/test_docjson.py` with fixtures for tricky layouts, multi-page continuations, and edge-case answer formats.
+### Quick wins
+
+- **Skip blank, cover, and TOC pages before calling the API** *(borrowed from `Marker` / `Indra`)* — right now `app/auto_run.py` sends every page straight to Gemini. A cheap ink-density check on CPU first would save both time and API quota.
+- **Split tall screenshots & bump DPI on small pages** *(borrowed from `MinerU 4.4`)* — `app/queue_manager.py` uses a fixed 180 DPI and sends whole images as one shot. Slicing very tall Facebook/web screenshots into overlapping chunks and rendering tiny book pages at 220–260 DPI keeps Bangla conjuncts readable.
+- **Make header/footer/watermark cropping configurable** *(borrowed from `Umi-OCR`)* — `top_y = 42` and `bot_y = rect.height - 42` are hardcoded for two-column pages only. Exposing a `--crop-margin` flag makes it easy to shave off coaching-center logos and page numbers.
+
+### Accuracy & debugging
+
+- **Optional image cleanup before OCR** *(borrowed from `OCRmyPDF`)* — a `--preprocess` flag (auto-rotate, deskew, mild contrast cleanup) would help on crooked or dim phone photos before they hit Gemini.
+- **Record why a question needs review** *(borrowed from `Marker` / `Docling`)* — `app/ingest.py` currently only writes a boolean `needs_review`. Adding `needs_review_reason` (like `missing_answer` or `missing_option_D`) and `model_used` makes auditing large banks much faster.
+- **Add `--page-range` and `--max-files` flags** *(borrowed from `Marker`)* — handy for spot-checking a new PDF layout without kicking off a full book.
+
+### Bigger upgrades
+
+- **OpenAI-compatible LLM backend** *(borrowed from `Marker --use_llm`)* — letting `app/free_llm_extract.py` talk to OpenRouter, Groq, Ollama, or any OpenAI-compatible vision endpoint means Gemini quota exhaustion stops being a dead end.
+- **Optional offline fallback** — a pluggable `--engine indra` mode (~114 MB CPU ONNX, 77.5% Bengali) for quota-free CPU runs, or `PaddleOCR-VL-1.8` if a GPU is around.
+- **Configurable prompt and schema file** — pulling the exam-specific prompt and subject list (`Bangla`, `English`, `Math`, `GK`) out of `app/free_llm_extract.py` and `app/db.py` into a config file so `docjson` works cleanly on non-BCS documents too.
+- **More offline tests** — adding edge-case fixtures to `tests/test_docjson.py` for tricky layouts, multi-page continuations, and odd answer formats.
