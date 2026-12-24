@@ -98,6 +98,15 @@ Stars, licenses, and benchmark numbers are from each repository's GitHub page an
 | [Umi-OCR](https://github.com/hiroi-sora/Umi-OCR) | 49.1k | MIT | Offline desktop GUI for screenshots, batch images & PDFs | Windows / Linux CPU | TXT, JSONL, MD, CSV, PDF | Convenient ignore-region watermark removal; built on PaddleOCR / RapidOCR | Inherits RapidOCR/PaddleOCR language limits |
 | [pdf2json](https://github.com/modesty/pdf2json) | 2.2k | Apache-2.0 | Zero-dependency Node.js binary PDF parser (`pdf.js` based) | Node.js CPU | Raw coordinate JSON | Fast for AcroForm PDFs (260 forms in ~7–8s on M2); **zero OCR** | Fails completely on scans and broken Bangla `/ToUnicode` fonts |
 
+### Bottom line: Bangla + English + Math to JSON
+
+If your target is mixed Bangla, English, and Math from PDF/JPG/JPEG into clean structured JSON, here is the short answer:
+
+- **Best overall (no GPU, ready-to-use JSON + SQLite):** `docjson` (Gemini Vision). It handles broken Bangla fonts, scans, English, and inline LaTeX math in one pass, and outputs MCQs, options, answers, and explanations directly into `bank.db`.
+- **Best offline with a GPU:** `PaddleOCR` (`PaddleOCR-VL-1.8`, 0.9B). 97.44% on OmniDocBench v1.6, 111 languages including Bengali, with tables and math exported to JSON/Markdown. You still need a parser afterward to split questions and options.
+- **Best offline on CPU only:** `Indra` (~114 MB ONNX). No PyTorch, 77.5% Bengali on OmniParseBench, and inline math support—just watch out for faded or noisy scans (29.5%).
+- **Skip these for Bangla + Math exam PDFs:** `Surya 2.5` (55.3% Bengali despite 90.3% English), `Tesseract` / `EasyOCR` / `RapidOCR` (too fragile on two-column layouts, math, and complex conjuncts), and `pdf2json` / `MarkItDown` (no OCR, so broken Bangla font tables come out unreadable).
+
 ### Why `docjson` still wins for Bangladeshi exam PDFs
 
 None of those 16 tools turn a raw exam page directly into a quiz-ready schema (`question_num`, `exam`, `subject`, `options: {A, B, C, D}`, `answer`, `is_cancelled`, `explanation`, `source_ref`, `has_diagram`). Even the best open-source parsers give you Markdown, HTML, or layout blocks—you still have to run an LLM or write fragile regex afterwards to split MCQs and options.
